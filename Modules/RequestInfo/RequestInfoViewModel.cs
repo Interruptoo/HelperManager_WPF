@@ -260,7 +260,24 @@ public sealed partial class RequestInfoViewModel : ObservableObject
             return;
         }
 
-        var result = _parserService.ParseLogFile(SelectedLogFile.FullPath);
+        LogParseResult result;
+        try
+        {
+            result = _parserService.ParseLogFile(SelectedLogFile.FullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 파일을 못 읽는 것은 흔한 상황(쓰는 중 잠김/권한 없음/네트워크 드라이브 끊김)이다.
+            // 예외를 그대로 두면 처리되지 않은 예외로 앱 전체가 종료되므로, 상태 메시지로만 알린다.
+            AllEntries = [];
+            FilteredEntries = [];
+            ClearFieldFilters();
+            SelectedEntry = null;
+            SelectedEntryPrettyJson = string.Empty;
+            StatusMessage = $"로그 파일을 읽지 못했습니다: {ex.Message}";
+            return;
+        }
+
         AllEntries = result.Entries;
 
         if (result.Entries.Count > 0)
@@ -284,9 +301,17 @@ public sealed partial class RequestInfoViewModel : ObservableObject
             // SelectedEntry 를 비우면 OnSelectedEntryChanged 가 SelectedEntryPrettyJson 을
             // 빈 문자열로 초기화하므로, 원본 텍스트는 반드시 그 다음에 대입해야 덮어써지지 않는다.
             SelectedEntry = null;
-            SelectedEntryPrettyJson = _parserService.ReadRawText(SelectedLogFile.FullPath);
 
-            StatusMessage = "알 수 없는 로그 형식입니다. 원본 텍스트를 그대로 표시합니다.";
+            try
+            {
+                SelectedEntryPrettyJson = _parserService.ReadRawText(SelectedLogFile.FullPath);
+                StatusMessage = "알 수 없는 로그 형식입니다. 원본 텍스트를 그대로 표시합니다.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                SelectedEntryPrettyJson = string.Empty;
+                StatusMessage = $"로그 파일을 읽지 못했습니다: {ex.Message}";
+            }
         }
     }
 

@@ -58,7 +58,7 @@ public sealed partial class LogFileParserService : ILogFileParserService
 
     public LogParseResult ParseLogFile(string filePath)
     {
-        var lines = File.ReadAllLines(filePath, Encoding.UTF8);
+        var lines = ReadAllLinesShared(filePath);
 
         var firstMeaningfulLine = lines.FirstOrDefault(line => !string.IsNullOrWhiteSpace(line));
         if (firstMeaningfulLine is null)
@@ -97,7 +97,36 @@ public sealed partial class LogFileParserService : ILogFileParserService
             .ToList();
     }
 
-    public string ReadRawText(string filePath) => File.ReadAllText(filePath, Encoding.UTF8);
+    public string ReadRawText(string filePath)
+    {
+        using var reader = OpenSharedReader(filePath);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// 로그를 쓰고 있는 프로세스가 파일을 붙잡고 있어도 읽을 수 있도록, 공유 모드를 넓혀서 연다.
+    /// File.ReadAllLines/ReadAllText 는 FileShare.Read 로 열기 때문에, 로그 writer 가 공유 읽기를
+    /// 허용하지 않으면 IOException("다른 프로세스가 사용 중") 이 나서 지금 쌓이는 중인 폴더를
+    /// 아예 열 수 없었다. Delete 까지 허용해야 writer 가 파일을 롤링(이름 변경/삭제)해도 막지 않는다.
+    /// </summary>
+    private static StreamReader OpenSharedReader(string filePath)
+    {
+        var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return new StreamReader(stream, Encoding.UTF8);
+    }
+
+    private static string[] ReadAllLinesShared(string filePath)
+    {
+        using var reader = OpenSharedReader(filePath);
+
+        var lines = new List<string>();
+        while (reader.ReadLine() is { } line)
+        {
+            lines.Add(line);
+        }
+
+        return [.. lines];
+    }
 
     // ===================================================================
     // 1) chisservice_inout_*.txt/.clog : 한 줄 JSON (요청/응답)
