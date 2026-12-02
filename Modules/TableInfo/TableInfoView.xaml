@@ -79,6 +79,10 @@
                               SelectionMode="Single"
                               SelectionUnit="FullRow"
                               HorizontalScrollBarVisibility="Auto">
+                        <!-- Ctrl+C 하면 선택한 테이블의 TABLE_NAME 만 복사한다. (코드비하인드 참고) -->
+                        <DataGrid.CommandBindings>
+                            <CommandBinding Command="ApplicationCommands.Copy" Executed="TableGrid_Copy" />
+                        </DataGrid.CommandBindings>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="OWNER" Binding="{Binding Owner}" Width="80" />
                             <DataGridTextColumn Header="TABLE_NAME" Binding="{Binding TableName}" Width="130" />

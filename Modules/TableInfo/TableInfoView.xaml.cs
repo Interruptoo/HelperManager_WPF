@@ -8,7 +8,7 @@ namespace HelperManager.Modules.TableInfo;
 
 /// <summary>
 /// TableInfoView.xaml 의 코드비하인드.
-/// 화면 동작은 바인딩으로 처리하고, 여기서는 컬럼 목록의 복사(Ctrl+C) 형식만 맞춘다.
+/// 화면 동작은 바인딩으로 처리하고, 여기서는 테이블/컬럼 목록의 복사(Ctrl+C) 형식만 맞춘다.
 /// </summary>
 public partial class TableInfoView : UserControl
 {
@@ -18,6 +18,17 @@ public partial class TableInfoView : UserControl
     public TableInfoView()
     {
         InitializeComponent();
+    }
+
+    /// <summary>테이블 목록에서 Ctrl+C 하면 선택한 테이블의 TABLE_NAME 만 복사한다.</summary>
+    private void TableGrid_Copy(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (((DataGrid)sender).SelectedItem is TableInfoEntry { TableName: { Length: > 0 } tableName })
+        {
+            Clipboard.SetText(tableName);
+        }
+
+        e.Handled = true;
     }
 
     /// <summary>
