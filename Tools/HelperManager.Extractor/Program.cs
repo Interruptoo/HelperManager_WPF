@@ -8,8 +8,9 @@ using Oracle.ManagedDataAccess.Client;
 // ============================================================================
 //  HelperManager.Extractor
 //
-//  각 화면이 읽는 JSON 파일(TableInfo.json, ColumnInfo.json, ComnCdDetail.json ...)을
-//  DB 에서 직접 뽑아오는 작은 콘솔 프로그램입니다.
+//  각 화면이 읽는 JSON 파일(TableInfo.json, ColumnInfo.json, ComnCdDetail.json ...)과
+//  Query Store 가 읽는 쿼리 모음 XML(ALL_QUERIES_ORACLE.xml)을 DB 에서 직접 뽑아오는
+//  작은 콘솔 프로그램입니다. 파일명이 .xml 이면 XML 로, 아니면 JSON 으로 쓴다.
 //
 //  본체(HelperManager.exe)는 DB 에 붙지 않는다는 처음 기획을 지키기 위해, DB 접속은 전부
 //  이 exe 안에만 있다. Settings 화면의 [지금 추출] 버튼이 이 exe 를 실행하고, 작업 스케줄러나
@@ -111,13 +112,17 @@ static int Run(string[] args)
 
     foreach (var entry in entries)
     {
+        // 파일 확장자로 출력 형식을 고른다. (.xml = Query Store 용 쿼리 모음, 그 밖 = JSON 레코드 배열)
+        var isXml = string.Equals(Path.GetExtension(entry.FileName), ".xml", StringComparison.OrdinalIgnoreCase);
         var target = Path.Combine(outputFolder, entry.FileName);
         Console.Write($"  {entry.FileName,-26} ... ");
 
         var watch = Stopwatch.StartNew();
         try
         {
-            var rows = JsonResultWriter.Write(connection, entry.Sql, target, extract.CommandTimeoutSeconds);
+            var rows = isXml
+                ? XmlResultWriter.Write(connection, entry.Sql, target, extract.CommandTimeoutSeconds)
+                : JsonResultWriter.Write(connection, entry.Sql, target, extract.CommandTimeoutSeconds);
             watch.Stop();
 
             var size = new FileInfo(target).Length;
