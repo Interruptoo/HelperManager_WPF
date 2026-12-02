@@ -103,13 +103,20 @@
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Style="{StaticResource PanelHeaderStyle}" Text="Column Info" />
 
+                        <!--
+                            Shift / Ctrl 로 여러 컬럼을 고를 수 있고, Ctrl+C 하면 SELECT 절에 바로 붙여넣을
+                            수 있는 ", COL_NAME (주석)" 형식으로 복사된다. (코드비하인드 참고)
+                        -->
                         <DataGrid ItemsSource="{Binding Columns}"
                                   SelectedItem="{Binding SelectedColumn}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True"
-                                  SelectionMode="Single"
+                                  SelectionMode="Extended"
                                   SelectionUnit="FullRow"
                                   HorizontalScrollBarVisibility="Auto">
+                            <DataGrid.CommandBindings>
+                                <CommandBinding Command="ApplicationCommands.Copy" Executed="ColumnGrid_Copy" />
+                            </DataGrid.CommandBindings>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="COL_NAME" Binding="{Binding ColName}" Width="160" />
                                 <DataGridTextColumn Header="DATATYPE" Binding="{Binding DataType}" Width="130" />
