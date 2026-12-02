@@ -17,34 +17,21 @@
 
     <Grid Margin="12">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" /> <!-- 상단: 검색 툴바 -->
-            <RowDefinition Height="*" />    <!-- 본문: 테이블(좌) + 컬럼/인덱스/오브젝트(우) -->
+            <RowDefinition Height="*" />    <!-- 검색 툴바 + 본문 -->
             <RowDefinition Height="Auto" /> <!-- 하단: 상태 메시지 -->
         </Grid.RowDefinitions>
 
         <!--
-            ===================== 상단 툴바: 검색 =====================
-            네 파일의 경로는 Settings 화면에 등록해두고 시작할 때 자동으로 읽으며, JSON 을 새로 받으면
-            추출 직후 알아서 다시 읽힌다. 그래서 [파일 열기]/[새로고침]과 경로 입력란은 두지 않는다.
+            검색 툴바와 본문 패널이 같은 열 정의를 쓰도록 한 Grid 안에 둔다.
+            그래야 테이블 검색칸은 Table Info 위에, 컬럼 검색칸은 Column Info 위에 맞춰지고,
+            GridSplitter 로 패널 폭을 바꿔도 검색칸이 같이 따라간다.
         -->
-        <Border Grid.Row="0" Style="{StaticResource ToolbarBorderStyle}">
-            <!-- 검색 (OWNER / TABLE_NAME / TABLE_COMMENTS 중 하나라도 부분 일치) -->
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0" Text="검색 :" VerticalAlignment="Center" Margin="0,0,6,0" />
-
-                <TextBox Grid.Column="1" VerticalContentAlignment="Center"
-                         common:FocusOnLoadBehavior.IsEnabled="True"
-                         Text="{Binding FilterKeyword, UpdateSourceTrigger=PropertyChanged}"
-                         ToolTip="OWNER / TABLE_NAME / TABLE_COMMENTS 중 하나라도 포함되어 있으면 보여줍니다." />
-            </Grid>
-        </Border>
-
-        <!-- ===================== 본문 ===================== -->        <Grid Grid.Row="1" Margin="0,10,0,10">
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" /> <!-- 검색 툴바 -->
+                <RowDefinition Height="10" />
+                <RowDefinition Height="*" />    <!-- 본문 -->
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="260" />   <!-- 테이블 목록 -->
                 <ColumnDefinition Width="6" />
@@ -53,8 +40,35 @@
                 <ColumnDefinition Width="*" MinWidth="260" />   <!-- 인덱스 + 사용 오브젝트 -->
             </Grid.ColumnDefinitions>
 
+            <!--
+                ===================== 상단 툴바: 검색 =====================
+                네 파일의 경로는 Settings 화면에 등록해두고 시작할 때 자동으로 읽으며, JSON 을 새로 받으면
+                추출 직후 알아서 다시 읽힌다. 그래서 [파일 열기]/[새로고침]과 경로 입력란은 두지 않는다.
+                각 칸은 '|' 로 여러 키워드를 이어 쓸 수 있다(OR). 테이블 칸은 Table Info 목록을,
+                컬럼 칸은 선택한 테이블의 Column Info 목록을 거른다.
+                배경 Border 는 전체 폭에 깔고, 검색칸은 아래 패널 내용과 왼쪽 끝이 맞도록
+                패널의 BorderThickness(1) + Padding(10) 만큼 안쪽으로 띄운다.
+            -->
+            <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="5" Style="{StaticResource ToolbarBorderStyle}" />
+
+            <DockPanel Grid.Row="0" Grid.Column="0" Margin="11">
+                <TextBlock DockPanel.Dock="Left" Text="테이블 :" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox VerticalContentAlignment="Center"
+                         common:FocusOnLoadBehavior.IsEnabled="True"
+                         Text="{Binding FilterKeyword, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="OWNER / TABLE_NAME / TABLE_COMMENTS 중 하나라도 포함되어 있으면 보여줍니다. '|' 로 여러 키워드를 OR 검색합니다. (예: 환자|처방)" />
+            </DockPanel>
+
+            <DockPanel Grid.Row="0" Grid.Column="2" Margin="11">
+                <TextBlock DockPanel.Dock="Left" Text="컬럼 :" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox VerticalContentAlignment="Center"
+                         Text="{Binding ColumnFilterKeyword, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="선택한 테이블의 컬럼 중 COL_NAME / COMMENTS 가 포함된 컬럼만 보여줍니다. '|' 로 여러 키워드를 OR 검색합니다. (예: HSP_TP_CD|PT_NO)" />
+            </DockPanel>
+
+            <!-- ===================== 본문 ===================== -->
             <!-- 좌측: 테이블 목록 (Owner / Table / Table Comments) -->
-            <Border Grid.Column="0" Style="{StaticResource PanelBorderStyle}">
+            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource PanelBorderStyle}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource PanelHeaderStyle}" Text="Table Info" />
 
@@ -74,10 +88,10 @@
                 </DockPanel>
             </Border>
 
-            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" />
+            <GridSplitter Grid.Row="0" Grid.RowSpan="3" Grid.Column="1" HorizontalAlignment="Stretch" Background="Transparent" />
 
             <!-- 가운데: 선택한 테이블의 컬럼(위) + 선택한 컬럼의 공통코드(아래) -->
-            <Grid Grid.Column="2">
+            <Grid Grid.Row="2" Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="2*" MinHeight="140" /> <!-- 컬럼 -->
                     <RowDefinition Height="6" />
@@ -143,10 +157,10 @@
                 </Border>
             </Grid>
 
-            <GridSplitter Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" />
+            <GridSplitter Grid.Row="0" Grid.RowSpan="3" Grid.Column="3" HorizontalAlignment="Stretch" Background="Transparent" />
 
             <!-- 우측: 선택한 테이블의 인덱스(위) + 사용 오브젝트(아래) -->
-            <Grid Grid.Column="4">
+            <Grid Grid.Row="2" Grid.Column="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="90" /> <!-- 인덱스 -->
                     <RowDefinition Height="6" />
@@ -211,6 +225,6 @@
         </Grid>
 
         <!-- ===================== 하단 상태 메시지 ===================== -->
-        <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Foreground="Gray" />
+        <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" Foreground="Gray" />
     </Grid>
 </UserControl>

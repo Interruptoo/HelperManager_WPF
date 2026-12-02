@@ -140,9 +140,20 @@ public sealed partial class TableInfoViewModel : ObservableObject
     [ObservableProperty]
     private bool isObjectJoinUnavailable;
 
-    /// <summary>검색어. OWNER / TABLE_NAME / TABLE_COMMENTS 중 하나라도 부분 일치하면 그 테이블을 보여준다.</summary>
+    /// <summary>
+    /// 테이블 검색어. '|' 로 여러 키워드를 이어 쓸 수 있고(OR), 키워드 하나라도
+    /// OWNER / TABLE_NAME / TABLE_COMMENTS 에 부분 일치하면 그 테이블을 보여준다.
+    /// </summary>
     [ObservableProperty]
     private string filterKeyword = string.Empty;
+
+    /// <summary>
+    /// 컬럼 검색어. '|' 로 여러 키워드를 이어 쓸 수 있고(OR), 키워드 하나라도
+    /// COL_NAME / COMMENTS 에 부분 일치하는 컬럼만 선택한 테이블의 컬럼 목록에 남긴다. (예: HSP_TP_CD|PT_NO)
+    /// 왼쪽 테이블 목록에는 영향을 주지 않는다.
+    /// </summary>
+    [ObservableProperty]
+    private string columnFilterKeyword = string.Empty;
 
     /// <summary>화면 하단 상태 메시지.</summary>
     [ObservableProperty]
@@ -159,6 +170,8 @@ public sealed partial class TableInfoViewModel : ObservableObject
     public IRelayCommand RefreshCommand { get; }
 
     partial void OnFilterKeywordChanged(string value) => ApplyFilter();
+
+    partial void OnColumnFilterKeywordChanged(string value) => UpdateColumns();
 
     partial void OnSelectedTableChanged(TableInfoEntry? value) => UpdateDetails();
 
@@ -193,8 +206,6 @@ public sealed partial class TableInfoViewModel : ObservableObject
     /// </summary>
     private void Load()
     {
-        var previousKey = SelectedTable?.JoinKey;
-
         _allTables = ReadOrEmpty(TableInfoFilePath, _parserService.ParseTables);
 
         var columnList = ReadOrEmpty(ColumnInfoFilePath, _parserService.ParseColumns);
@@ -219,13 +230,8 @@ public sealed partial class TableInfoViewModel : ObservableObject
         IsObjectJoinUnavailable = objectList.Count > 0
             && !objectList.Any(entry => !string.IsNullOrEmpty(entry.UsedTableName));
 
+        // 새로고침 전에 보고 있던 테이블이 그대로 남아 있으면 ApplyFilter 가 선택을 유지해 준다.
         ApplyFilter();
-
-        // 새로고침 전에 보고 있던 테이블이 그대로 남아 있으면 선택을 유지한다.
-        if (previousKey is not null)
-        {
-            SelectedTable = FilteredTables.FirstOrDefault(table => table.JoinKey == previousKey);
-        }
 
         StatusMessage = $"테이블 {_allTables.Count}건 / 컬럼 {columnList.Count}건 / " +
                         $"인덱스 {indexList.Count}건 / 사용 오브젝트 {objectList.Count}건을 불러왔습니다.";
@@ -237,24 +243,29 @@ public sealed partial class TableInfoViewModel : ObservableObject
     private static IReadOnlyList<T> ReadOrEmpty<T>(string? filePath, Func<string, IReadOnlyList<T>> parse) =>
         !string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath) ? parse(filePath) : [];
 
-    /// <summary>검색어(OWNER / TABLE_NAME / TABLE_COMMENTS 부분 일치, OR 조건)로 왼쪽 목록을 다시 구성한다.</summary>
+    /// <summary>테이블 검색어('|' 키워드끼리 OR)로 왼쪽 목록을 다시 구성한다.</summary>
     private void ApplyFilter()
     {
+        // ItemsSource 가 바뀌면 DataGrid 가 SelectedItem 을 null 로 밀어내므로, 미리 키를 잡아둔다.
+        var previousKey = SelectedTable?.JoinKey;
+
         IEnumerable<TableInfoEntry> query = _allTables;
 
-        if (!string.IsNullOrWhiteSpace(FilterKeyword))
+        var tableKeywords = SplitKeywords(FilterKeyword);
+        if (tableKeywords.Length > 0)
         {
-            var keyword = FilterKeyword.Trim();
-            query = query.Where(table =>
+            query = query.Where(table => tableKeywords.Any(keyword =>
                 Contains(table.Owner, keyword) ||
                 Contains(table.TableName, keyword) ||
-                Contains(table.TableComments, keyword));
+                Contains(table.TableComments, keyword)));
         }
 
         FilteredTables = query.ToList();
 
-        // 목록이 다시 그려지면 이전 선택은 더 이상 유효하지 않을 수 있으므로 비운다.
-        SelectedTable = null;
+        // 보고 있던 테이블이 걸러진 목록에 아직 남아 있으면 선택을 유지하고, 빠졌을 때만 비운다.
+        SelectedTable = previousKey is null
+            ? null
+            : FilteredTables.FirstOrDefault(table => table.JoinKey == previousKey);
     }
 
     /// <summary>선택된 테이블의 조인 키로 컬럼 / 인덱스 / 사용 오브젝트 세 목록을 한 번에 갱신한다.</summary>
@@ -269,12 +280,39 @@ public sealed partial class TableInfoViewModel : ObservableObject
         }
 
         var key = selected.JoinKey;
-        Columns = _columnsByTable[key].ToList();
+        UpdateColumns();
         Indexes = _indexesByTable[_indexesHaveOwner ? key : selected.TableOnlyKey].ToList();
         Objects = _objectsByTable[_objectsHaveOwner ? key : selected.TableOnlyKey].ToList();
 
         // 다른 테이블로 옮기면 이전 컬럼 선택은 더 이상 유효하지 않다.
         SelectedColumn = null;
+    }
+
+    /// <summary>
+    /// 선택한 테이블의 컬럼 목록을 컬럼 검색어('|' 키워드끼리 OR, COL_NAME / COMMENTS 부분 일치)로 거른다.
+    /// 보고 있던 컬럼이 걸러진 목록에 남아 있으면 선택을 유지한다.
+    /// </summary>
+    private void UpdateColumns()
+    {
+        var previousColumn = SelectedColumn;
+
+        IEnumerable<ColumnInfoEntry> query = SelectedTable is { } selected
+            ? _columnsByTable[selected.JoinKey]
+            : [];
+
+        var columnKeywords = SplitKeywords(ColumnFilterKeyword);
+        if (columnKeywords.Length > 0)
+        {
+            query = query.Where(column => columnKeywords.Any(keyword =>
+                Contains(column.ColName, keyword) ||
+                Contains(column.Comments, keyword)));
+        }
+
+        Columns = query.ToList();
+
+        SelectedColumn = previousColumn is not null && Columns.Contains(previousColumn)
+            ? previousColumn
+            : null;
     }
 
     /// <summary>
@@ -333,6 +371,12 @@ public sealed partial class TableInfoViewModel : ObservableObject
             ? $"\"{keyword}\" -> 그룹 {groupCodes} 의 공통코드 {MatchedComnCodes.Count}건"
             : $"\"{keyword}\" -> 그룹 {groupCodes} 을 찾았지만 묶여 있는 공통코드가 없습니다.";
     }
+
+    /// <summary>"A|B| C" -> ["A", "B", "C"]. 빈 키워드는 버린다.</summary>
+    private static string[] SplitKeywords(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? []
+            : text.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private static bool Contains(string? source, string keyword) =>
         !string.IsNullOrEmpty(source) && source.Contains(keyword, StringComparison.OrdinalIgnoreCase);
